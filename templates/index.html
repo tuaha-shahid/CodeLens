@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeLens — Architecture Visualizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #060910;
+  --bg2:       #0D1117;
+  --bg3:       #161B22;
+  --bg4:       #21262D;
+  --border:    #30363D;
+  --text:      #E6EDF3;
+  --muted:     #8B949E;
+  --accent:    #00F5D4;
+  --accent2:   #A78BFA;
+  --accent3:   #FF6B6B;
+  --warn:      #FFE66D;
+  --radius:    10px;
+  --font-mono: 'JetBrains Mono', monospace;
+  --font-ui:   'Space Grotesk', sans-serif;
+}
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg2); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── HEADER ── */
+.header {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 28px;
+  background: rgba(6,9,16,0.85);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+.logo {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 1.25rem; font-weight: 700; letter-spacing: -0.5px;
+}
+.logo-icon {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+}
+.logo span { color: var(--accent); }
+.badge {
+  font-family: var(--font-mono);
+  font-size: 0.65rem; font-weight: 500;
+  padding: 3px 8px; border-radius: 20px;
+  background: var(--bg3); border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+/* ── LAYOUT ── */
+.container { max-width: 1400px; margin: 0 auto; padding: 32px 28px; }
+
+/* ── HERO INPUT ── */
+.hero {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 36px;
+  margin-bottom: 32px;
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 60% 0%, rgba(0,245,212,0.06) 0%, transparent 60%),
+              radial-gradient(ellipse at 5% 100%, rgba(167,139,250,0.06) 0%, transparent 60%);
+  pointer-events: none;
+}
+.hero-title {
+  font-size: 1.5rem; font-weight: 700; margin-bottom: 6px;
+  letter-spacing: -0.5px;
+}
+.hero-title span { color: var(--accent); }
+.hero-sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 26px; }
+
+.input-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px; align-items: end;
+}
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label {
+  font-size: 0.75rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--muted);
+}
+.field input {
+  background: var(--bg3); border: 1px solid var(--border);
+  color: var(--text); border-radius: var(--radius);
+  padding: 10px 14px; font-family: var(--font-mono); font-size: 0.85rem;
+  outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+}
+.field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0,245,212,0.12);
+}
+.field input::placeholder { color: var(--muted); }
+
+.field-sm input { width: 90px; text-align: center; }
+
+.btn-analyze {
+  background: var(--accent);
+  color: var(--bg); border: none; cursor: pointer;
+  font-family: var(--font-ui); font-weight: 700; font-size: 0.88rem;
+  padding: 10px 22px; border-radius: var(--radius);
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+  white-space: nowrap; height: 42px;
+  display: flex; align-items: center; gap: 8px;
+}
+.btn-analyze:hover { transform: translateY(-1px); box-shadow: 0 4px 20px rgba(0,245,212,0.35); }
+.btn-analyze:active { transform: translateY(0); }
+.btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* ── MODE TOGGLE ── */
+.mode-toggle {
+  display: flex; gap: 4px; margin-bottom: 22px;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 8px; padding: 3px; width: fit-content;
+}
+.mode-btn {
+  padding: 7px 18px; border-radius: 6px; cursor: pointer;
+  font-size: 0.82rem; font-weight: 600; transition: all 0.2s;
+  color: var(--muted); border: none; background: transparent;
+  font-family: var(--font-ui); display: flex; align-items: center; gap: 6px;
+}
+.mode-btn.active { background: var(--bg4); color: var(--text); }
+.mode-btn:hover:not(.active) { color: var(--text); }
+
+/* ── UPLOAD ZONE ── */
+.upload-zone {
+  border: 2px dashed var(--border); border-radius: 12px;
+  padding: 36px 24px; text-align: center;
+  transition: border-color 0.3s, background 0.3s;
+  cursor: pointer; position: relative;
+}
+.upload-zone:hover, .upload-zone.drag-over {
+  border-color: var(--accent); background: rgba(0,245,212,0.04);
+}
+.upload-zone.drag-over {
+  border-color: var(--accent); background: rgba(0,245,212,0.08);
+}
+.upload-icon { font-size: 2.2rem; margin-bottom: 10px; opacity: 0.7; }
+.upload-title { font-size: 0.95rem; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.upload-sub { font-size: 0.78rem; color: var(--muted); }
+.upload-sub span { color: var(--accent); font-weight: 600; cursor: pointer; }
+.upload-formats {
+  margin-top: 10px; display: flex; gap: 8px; justify-content: center;
+}
+.format-tag {
+  font-family: var(--font-mono); font-size: 0.68rem; font-weight: 500;
+  padding: 2px 10px; border-radius: 20px;
+  background: var(--bg4); color: var(--muted); border: 1px solid var(--border);
+}
+
+/* ── FILE LIST ── */
+.file-list {
+  margin-top: 14px; display: flex; flex-direction: column; gap: 6px;
+  max-height: 160px; overflow-y: auto; text-align: left;
+}
+.file-item {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 12px;
+  font-family: var(--font-mono); font-size: 0.78rem;
+  animation: fadeUp 0.2s ease;
+}
+.file-item-name { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.file-item-icon { font-size: 0.9rem; }
+.file-item-size { color: var(--muted); font-size: 0.7rem; }
+.file-item-remove {
+  background: none; border: none; color: var(--muted); cursor: pointer;
+  font-size: 1rem; padding: 0 4px; transition: color 0.2s;
+  font-family: var(--font-ui);
+}
+.file-item-remove:hover { color: var(--accent3); }
+
+.upload-actions {
+  margin-top: 16px; display: flex; justify-content: center;
+}
+
+.btn-export {
+  background: transparent; border: 1px solid var(--border);
+  color: var(--text); cursor: pointer;
+  font-family: var(--font-ui); font-weight: 600; font-size: 0.85rem;
+  padding: 8px 16px; border-radius: var(--radius);
+  transition: border-color 0.2s, background 0.2s;
+  display: flex; align-items: center; gap: 6px;
+}
+.btn-export:hover { border-color: var(--accent); background: rgba(0,245,212,0.06); }
+
+/* ── LOADING ── */
+#loading {
+  display: none;
+  flex-direction: column; align-items: center; justify-content: center;
+  padding: 60px; gap: 20px;
+}
+.spinner {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { color: var(--muted); font-family: var(--font-mono); font-size: 0.85rem; }
+
+/* ── ERROR ── */
+.error-box {
+  display: none;
+  background: rgba(255,107,107,0.1); border: 1px solid rgba(255,107,107,0.3);
+  border-radius: var(--radius); padding: 14px 18px;
+  color: var(--accent3); font-family: var(--font-mono); font-size: 0.82rem;
+  margin-bottom: 24px;
+}
+
+/* ── STATS GRID ── */
+.stats-grid {
+  display: grid; grid-template-columns: repeat(6, 1fr);
+  gap: 12px; margin-bottom: 28px;
+}
+.stat-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 18px 16px;
+  display: flex; flex-direction: column; gap: 6px;
+  transition: border-color 0.2s, transform 0.2s;
+  animation: fadeUp 0.5s ease both;
+}
+.stat-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.stat-label { font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
+              letter-spacing: 0.08em; color: var(--muted); }
+.stat-value { font-family: var(--font-mono); font-size: 1.7rem; font-weight: 700;
+              color: var(--accent); line-height: 1; }
+.stat-sub { font-size: 0.72rem; color: var(--muted); }
+
+/* ── TABS ── */
+.tabs { display: flex; gap: 4px; margin-bottom: 20px;
+        background: var(--bg2); border: 1px solid var(--border);
+        border-radius: var(--radius); padding: 4px; width: fit-content; }
+.tab {
+  padding: 7px 18px; border-radius: 7px; cursor: pointer;
+  font-size: 0.82rem; font-weight: 600; transition: all 0.2s;
+  color: var(--muted); border: none; background: transparent; font-family: var(--font-ui);
+}
+.tab.active { background: var(--bg4); color: var(--text); }
+.tab:hover:not(.active) { color: var(--text); }
+
+.tab-panel { display: none; }
+.tab-panel.active { display: block; animation: fadeUp 0.3s ease; }
+
+/* ── PLOTS ── */
+.plots-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 18px; margin-bottom: 18px;
+}
+.plot-full { grid-column: 1 / -1; }
+.plot-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+  transition: border-color 0.2s;
+}
+.plot-card:hover { border-color: var(--border); }
+.plot-header {
+  padding: 14px 18px 10px;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+.plot-title { font-size: 0.85rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.plot-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.plot-body { padding: 12px; }
+.plot-body img { width: 100%; border-radius: 6px; display: block; }
+.plot-badge { font-family: var(--font-mono); font-size: 0.65rem;
+              padding: 3px 8px; border-radius: 20px;
+              background: var(--bg4); color: var(--muted); }
+
+/* ── TABLE ── */
+.table-wrap {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+}
+.table-header {
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.table-title { font-size: 0.88rem; font-weight: 600; }
+.table-search input {
+  background: var(--bg3); border: 1px solid var(--border);
+  color: var(--text); border-radius: 7px;
+  padding: 6px 12px; font-family: var(--font-mono); font-size: 0.78rem;
+  outline: none; width: 220px; transition: border-color 0.2s;
+}
+.table-search input:focus { border-color: var(--accent); }
+.table-container { overflow-x: auto; max-height: 480px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; }
+th {
+  position: sticky; top: 0; z-index: 2;
+  background: var(--bg3); padding: 10px 14px;
+  font-size: 0.72rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--muted); text-align: left; white-space: nowrap;
+  border-bottom: 1px solid var(--border); cursor: pointer;
+}
+th:hover { color: var(--text); }
+td {
+  padding: 9px 14px; font-size: 0.82rem;
+  border-bottom: 1px solid rgba(48,54,61,0.5);
+}
+tr:hover td { background: rgba(255,255,255,0.02); }
+tr:last-child td { border-bottom: none; }
+.cell-mono { font-family: var(--font-mono); font-size: 0.78rem; }
+.cell-path { color: var(--accent2); font-family: var(--font-mono); font-size: 0.75rem; }
+.cluster-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 0.72rem; font-weight: 600;
+  padding: 2px 9px; border-radius: 20px;
+  white-space: nowrap;
+}
+.bar-cell { display: flex; align-items: center; gap: 8px; }
+.bar { height: 4px; border-radius: 2px; background: var(--accent); min-width: 2px; }
+.instability-high { color: var(--accent3); }
+.instability-med  { color: var(--warn); }
+.instability-low  { color: var(--accent); }
+
+/* ── CLUSTER LEGEND ── */
+.cluster-legend {
+  display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px;
+}
+.cluster-item {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 20px; padding: 5px 14px;
+  font-size: 0.8rem; font-weight: 600;
+}
+.cluster-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.cluster-count { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); }
+
+/* ── EMPTY STATE ── */
+.empty-state {
+  text-align: center; padding: 80px 40px;
+  color: var(--muted);
+}
+.empty-icon { font-size: 3rem; margin-bottom: 16px; opacity: 0.5; }
+.empty-title { font-size: 1.1rem; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+.empty-sub { font-size: 0.85rem; }
+
+/* ── ANIMATIONS ── */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.results-section { animation: fadeUp 0.4s ease; }
+
+/* ── RESPONSIVE ── */
+@media (max-width: 900px) {
+  .stats-grid { grid-template-columns: repeat(3, 1fr); }
+  .plots-grid { grid-template-columns: 1fr; }
+  .input-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .container { padding: 16px; }
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon">⬡</div>
+    Code<span>Lens</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <span class="badge">Python · ML · AST</span>
+    <span class="badge" id="version-badge">v1.0.0</span>
+  </div>
+</header>
+
+<!-- MAIN -->
+<main class="container">
+
+  <!-- HERO INPUT -->
+  <section class="hero">
+    <h1 class="hero-title">Automated Code <span>Architecture</span> Visualizer</h1>
+    <p class="hero-sub">Point to any Python project directory or upload files. AST parsing + ML clustering reveals hidden structure in seconds.</p>
+
+    <!-- MODE TOGGLE -->
+    <div class="mode-toggle">
+      <button class="mode-btn active" onclick="switchMode('path')" id="mode-path-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        Local Path
+      </button>
+      <button class="mode-btn" onclick="switchMode('upload')" id="mode-upload-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Upload Files
+      </button>
+    </div>
+
+    <!-- MODE: PATH (existing) -->
+    <div id="mode-path">
+      <div class="input-row">
+        <div class="field">
+          <label>Project Path</label>
+          <input type="text" id="path-input"
+                 placeholder="/home/user/my_project  or  C:\Users\you\project"
+                 value="">
+        </div>
+        <div class="field field-sm">
+          <label>Clusters (0=auto)</label>
+          <input type="number" id="clusters-input" min="0" max="12" value="0">
+        </div>
+        <button class="btn-analyze" id="analyze-btn" onclick="runAnalysis()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="5 12 12 5 19 12"/><polyline points="5 19 12 12 19 19"/></svg>
+          Analyze
+        </button>
+      </div>
+    </div>
+
+    <!-- MODE: UPLOAD (new) -->
+    <div id="mode-upload" style="display:none">
+      <div class="upload-zone" id="upload-zone"
+           ondragover="handleDragOver(event)"
+           ondragleave="handleDragLeave(event)"
+           ondrop="handleDrop(event)"
+           onclick="document.getElementById('file-input-hidden').click()">
+        <input type="file" id="file-input-hidden" multiple accept=".py,.zip"
+               style="display:none" onchange="handleFileSelect(event)">
+        <div class="upload-icon">📂</div>
+        <div class="upload-title">Drop your files here</div>
+        <div class="upload-sub">or <span>browse</span> to choose files</div>
+        <div class="upload-formats">
+          <span class="format-tag">.py</span>
+          <span class="format-tag">.zip</span>
+        </div>
+      </div>
+      <div class="file-list" id="file-list"></div>
+      <div id="upload-action-row" style="display:none">
+        <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:16px">
+          <div class="field field-sm">
+            <label>Clusters (0=auto)</label>
+            <input type="number" id="clusters-input-upload" min="0" max="12" value="0">
+          </div>
+          <button class="btn-analyze" id="upload-analyze-btn" onclick="runUploadAnalysis()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="5 12 12 5 19 12"/><polyline points="5 19 12 12 19 19"/></svg>
+            Analyze Upload
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ERROR -->
+  <div class="error-box" id="error-box"></div>
+
+  <!-- LOADING -->
+  <div id="loading">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loading-text">Scanning files...</div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results" style="display:none">
+
+    <!-- STATS -->
+    <div class="stats-grid" id="stats-grid"></div>
+
+    <!-- CLUSTER LEGEND -->
+    <div class="cluster-legend" id="cluster-legend"></div>
+
+    <!-- TABS + EXPORT -->
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:10px">
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('plots')">📊 Visualizations</button>
+        <button class="tab" onclick="switchTab('files')">📁 File Analysis</button>
+        <button class="tab" onclick="switchTab('coupling')">🔗 Coupling Report</button>
+      </div>
+      <button class="btn-export" onclick="exportCSV()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export CSV
+      </button>
+    </div>
+
+    <!-- TAB: PLOTS -->
+    <div class="tab-panel active" id="tab-plots">
+      <div class="plots-grid">
+        <div class="plot-card plot-full">
+          <div class="plot-header">
+            <div class="plot-title"><div class="plot-dot"></div>Cluster Scatter — PCA 2D</div>
+            <span class="plot-badge">K-Means + PCA</span>
+          </div>
+          <div class="plot-body"><img id="plot-scatter" src="" alt="Scatter plot"></div>
+        </div>
+        <div class="plot-card">
+          <div class="plot-header">
+            <div class="plot-title"><div class="plot-dot" style="background:var(--accent2)"></div>Dependency Heatmap</div>
+            <span class="plot-badge">Import Matrix</span>
+          </div>
+          <div class="plot-body"><img id="plot-heatmap" src="" alt="Heatmap"></div>
+        </div>
+        <div class="plot-card">
+          <div class="plot-header">
+            <div class="plot-title"><div class="plot-dot" style="background:var(--accent3)"></div>Dependency Network</div>
+            <span class="plot-badge">NetworkX</span>
+          </div>
+          <div class="plot-body"><img id="plot-network" src="" alt="Network graph"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: FILES -->
+    <div class="tab-panel" id="tab-files">
+      <div class="table-wrap">
+        <div class="table-header">
+          <div class="table-title">File Analysis</div>
+          <div class="table-search">
+            <input type="text" id="file-search" placeholder="Filter files…" oninput="filterFiles()">
+          </div>
+        </div>
+        <div class="table-container">
+          <table id="files-table">
+            <thead>
+              <tr>
+                <th onclick="sortTable('files','file')">File ↕</th>
+                <th onclick="sortTable('files','cluster')">Cluster ↕</th>
+                <th onclick="sortTable('files','functions')">Functions ↕</th>
+                <th onclick="sortTable('files','classes')">Classes ↕</th>
+                <th onclick="sortTable('files','imports')">Imports ↕</th>
+                <th onclick="sortTable('files','lines')">Lines ↕</th>
+                <th onclick="sortTable('files','complexity')">Complexity ↕</th>
+              </tr>
+            </thead>
+            <tbody id="files-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: COUPLING -->
+    <div class="tab-panel" id="tab-coupling">
+      <div class="table-wrap">
+        <div class="table-header">
+          <div class="table-title">Module Coupling Report</div>
+          <div class="table-search">
+            <input type="text" id="coupling-search" placeholder="Filter modules…" oninput="filterCoupling()">
+          </div>
+        </div>
+        <div class="table-container">
+          <table id="coupling-table">
+            <thead>
+              <tr>
+                <th onclick="sortTable('coupling','Module')">Module ↕</th>
+                <th onclick="sortTable('coupling','Afferent (dependents)')">Afferent ↕</th>
+                <th onclick="sortTable('coupling','Efferent (dependencies)')">Efferent ↕</th>
+                <th onclick="sortTable('coupling','Total Coupling')">Total ↕</th>
+                <th onclick="sortTable('coupling','Instability')">Instability ↕</th>
+              </tr>
+            </thead>
+            <tbody id="coupling-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /results -->
+
+  <!-- EMPTY STATE -->
+  <div id="empty-state">
+    <div class="empty-state">
+      <div class="empty-icon">◈</div>
+      <div class="empty-title">No project analyzed yet</div>
+      <div class="empty-sub">Enter the path to a Python project above and click <strong>Analyze</strong></div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ─── STATE ───
+let state = { filesData: [], couplingData: [], currentPath: '', filesSort: null, couplingSort: null, uploadedFiles: [], currentMode: 'path' };
+
+const CLUSTER_COLORS = [
+  '#00F5D4','#FF6B6B','#4ECDC4','#FFE66D','#A78BFA',
+  '#F97316','#22D3EE','#FB7185','#84CC16','#F59E0B',
+];
+
+const LOAD_MSGS = [
+  'Scanning Python files…',
+  'Parsing AST nodes…',
+  'Building feature vectors…',
+  'Running K-Means clustering…',
+  'Reducing dimensions via PCA…',
+  'Rendering visualizations…',
+];
+
+// ─── ANALYSIS ───
+async function runAnalysis() {
+  const path = document.getElementById('path-input').value.trim();
+  const n_clusters = parseInt(document.getElementById('clusters-input').value) || 0;
+  if (!path) { showError('Please enter a project path.'); return; }
+
+  state.currentPath = path;
+  showLoading();
+
+  try {
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ path, n_clusters })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      showError(data.error || 'Analysis failed.');
+      return;
+    }
+    renderResults(data);
+  } catch(e) {
+    showError('Network error: ' + e.message);
+  }
+}
+
+// ─── RENDER ───
+function renderResults(data) {
+  hideLoading();
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('error-box').style.display = 'none';
+
+  // Stats
+  const s = data.stats;
+  const statsHtml = [
+    { label: 'Python Files', value: s.total_files, sub: 'analyzed' },
+    { label: 'Clusters', value: s.n_clusters, sub: 'detected' },
+    { label: 'Functions', value: s.total_functions, sub: 'defined' },
+    { label: 'Classes', value: s.total_classes, sub: 'defined' },
+    { label: 'Coupling Score', value: s.total_coupling, sub: 'total connections' },
+    { label: 'Avg Complexity', value: s.avg_complexity, sub: 'per file' },
+  ].map((c, i) => `
+    <div class="stat-card" style="animation-delay:${i*0.06}s">
+      <div class="stat-label">${c.label}</div>
+      <div class="stat-value">${c.value}</div>
+      <div class="stat-sub">${c.sub}</div>
+    </div>
+  `).join('');
+  document.getElementById('stats-grid').innerHTML = statsHtml;
+
+  // Cluster legend
+  const clusterNames = data.cluster_names;
+  const fileCounts = {};
+  data.files.forEach(f => { fileCounts[f.cluster_id] = (fileCounts[f.cluster_id]||0)+1; });
+  const legendHtml = Object.entries(clusterNames).map(([id, name]) => `
+    <div class="cluster-item">
+      <div class="cluster-dot" style="background:${CLUSTER_COLORS[parseInt(id)%CLUSTER_COLORS.length]}"></div>
+      ${name}
+      <span class="cluster-count">${fileCounts[id]||0} files</span>
+    </div>
+  `).join('');
+  document.getElementById('cluster-legend').innerHTML = legendHtml;
+
+  // Plots
+  document.getElementById('plot-scatter').src = 'data:image/png;base64,' + data.plots.scatter;
+  document.getElementById('plot-heatmap').src = 'data:image/png;base64,' + data.plots.heatmap;
+  document.getElementById('plot-network').src = 'data:image/png;base64,' + data.plots.network;
+
+  // Tables
+  state.filesData = data.files;
+  state.couplingData = data.coupling;
+  renderFilesTable(state.filesData);
+  renderCouplingTable(state.couplingData);
+
+  document.getElementById('results').style.display = 'block';
+}
+
+function renderFilesTable(rows) {
+  const maxLines = Math.max(...rows.map(r => r.lines), 1);
+  const maxComplexity = Math.max(...rows.map(r => r.complexity), 1);
+  const tbody = rows.map(r => {
+    const color = CLUSTER_COLORS[r.cluster_id % CLUSTER_COLORS.length];
+    const linePct = Math.round(r.lines / maxLines * 100);
+    const cpxPct = Math.round(r.complexity / maxComplexity * 100);
+    return `<tr>
+      <td class="cell-path">${escHtml(r.file)}</td>
+      <td><span class="cluster-tag" style="background:${color}22;color:${color};border:1px solid ${color}44">${escHtml(r.cluster)}</span></td>
+      <td class="cell-mono">${r.functions}</td>
+      <td class="cell-mono">${r.classes}</td>
+      <td class="cell-mono">${r.imports}</td>
+      <td><div class="bar-cell"><div class="bar" style="width:${linePct}px;background:var(--accent2)"></div><span class="cell-mono">${r.lines}</span></div></td>
+      <td><div class="bar-cell"><div class="bar" style="width:${cpxPct}px;background:${cpxPct>60?'var(--accent3)':cpxPct>30?'var(--warn)':'var(--accent)'}"></div><span class="cell-mono">${r.complexity}</span></div></td>
+    </tr>`;
+  }).join('');
+  document.getElementById('files-tbody').innerHTML = tbody || '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px">No files found</td></tr>';
+}
+
+function renderCouplingTable(rows) {
+  const maxTotal = Math.max(...rows.map(r => r['Total Coupling']), 1);
+  const tbody = rows.map(r => {
+    const inst = r['Instability'];
+    const instClass = inst > 0.7 ? 'instability-high' : inst > 0.4 ? 'instability-med' : 'instability-low';
+    const barW = Math.round(r['Total Coupling'] / maxTotal * 80);
+    return `<tr>
+      <td class="cell-mono" style="color:var(--accent2)">${escHtml(r.Module)}</td>
+      <td class="cell-mono">${r['Afferent (dependents)']}</td>
+      <td class="cell-mono">${r['Efferent (dependencies)']}</td>
+      <td><div class="bar-cell"><div class="bar" style="width:${barW}px"></div><span class="cell-mono">${r['Total Coupling']}</span></div></td>
+      <td class="cell-mono ${instClass}">${inst.toFixed(3)}</td>
+    </tr>`;
+  }).join('');
+  document.getElementById('coupling-tbody').innerHTML = tbody || '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:30px">No coupling data</td></tr>';
+}
+
+// ─── FILTERS ───
+function filterFiles() {
+  const q = document.getElementById('file-search').value.toLowerCase();
+  const filtered = state.filesData.filter(r =>
+    r.file.toLowerCase().includes(q) || r.cluster.toLowerCase().includes(q)
+  );
+  renderFilesTable(filtered);
+}
+
+function filterCoupling() {
+  const q = document.getElementById('coupling-search').value.toLowerCase();
+  const filtered = state.couplingData.filter(r => r.Module.toLowerCase().includes(q));
+  renderCouplingTable(filtered);
+}
+
+// ─── SORT ───
+function sortTable(type, key) {
+  if (type === 'files') {
+    const asc = state.filesSort === key;
+    state.filesSort = asc ? null : key;
+    const sorted = [...state.filesData].sort((a, b) => {
+      const av = a[key], bv = b[key];
+      if (typeof av === 'number') return asc ? bv - av : av - bv;
+      return asc ? String(bv).localeCompare(String(av)) : String(av).localeCompare(String(bv));
+    });
+    renderFilesTable(sorted);
+  } else {
+    const asc = state.couplingSort === key;
+    state.couplingSort = asc ? null : key;
+    const sorted = [...state.couplingData].sort((a, b) => {
+      const av = a[key], bv = b[key];
+      if (typeof av === 'number') return asc ? bv - av : av - bv;
+      return asc ? String(bv).localeCompare(String(av)) : String(av).localeCompare(String(bv));
+    });
+    renderCouplingTable(sorted);
+  }
+}
+
+// ─── TABS ───
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', ['plots','files','coupling'][i] === name);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => {
+    p.classList.toggle('active', p.id === 'tab-' + name);
+  });
+}
+
+// ─── EXPORT ───
+function exportCSV() {
+  if (!state.couplingData || state.couplingData.length === 0) {
+    showError('No coupling data to export. Run analysis first.');
+    return;
+  }
+  
+  try {
+    const headers = ['Module', 'Afferent (dependents)', 'Efferent (dependencies)', 'Total Coupling', 'Instability'];
+    
+    let csvContent = headers.join(',') + '\n';
+    
+    state.couplingData.forEach(row => {
+      const values = headers.map(h => {
+        let val = row[h];
+        if (typeof val === 'string' && val.includes(',')) {
+          val = `"${val}"`;
+        }
+        return val;
+      });
+      csvContent += values.join(',') + '\n';
+    });
+    
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'coupling_report.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  } catch(e) {
+    showError('Export failed: ' + e.message);
+  }
+}
+
+// ─── UI HELPERS ───
+function showLoading() {
+  document.getElementById('analyze-btn').disabled = true;
+  document.getElementById('results').style.display = 'none';
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('error-box').style.display = 'none';
+  document.getElementById('loading').style.display = 'flex';
+  let i = 0;
+  window._loadInterval = setInterval(() => {
+    document.getElementById('loading-text').textContent = LOAD_MSGS[i++ % LOAD_MSGS.length];
+  }, 900);
+}
+
+function hideLoading() {
+  clearInterval(window._loadInterval);
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('analyze-btn').disabled = false;
+}
+
+function showError(msg) {
+  hideLoading();
+  document.getElementById('empty-state').style.display = 'none';
+  const box = document.getElementById('error-box');
+  box.textContent = '⚠ ' + msg;
+  box.style.display = 'block';
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ─── KEYBOARD ───
+document.getElementById('path-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') runAnalysis();
+});
+
+// ─── MODE SWITCH ───
+function switchMode(mode) {
+  state.currentMode = mode;
+  document.getElementById('mode-path').style.display = mode === 'path' ? 'block' : 'none';
+  document.getElementById('mode-upload').style.display = mode === 'upload' ? 'block' : 'none';
+  document.getElementById('mode-path-btn').classList.toggle('active', mode === 'path');
+  document.getElementById('mode-upload-btn').classList.toggle('active', mode === 'upload');
+}
+
+// ─── FILE UPLOAD ───
+function handleDragOver(e) {
+  e.preventDefault(); e.stopPropagation();
+  document.getElementById('upload-zone').classList.add('drag-over');
+}
+
+function handleDragLeave(e) {
+  e.preventDefault(); e.stopPropagation();
+  document.getElementById('upload-zone').classList.remove('drag-over');
+}
+
+function handleDrop(e) {
+  e.preventDefault(); e.stopPropagation();
+  document.getElementById('upload-zone').classList.remove('drag-over');
+  const files = Array.from(e.dataTransfer.files).filter(f =>
+    f.name.endsWith('.py') || f.name.endsWith('.zip')
+  );
+  addUploadedFiles(files);
+}
+
+function handleFileSelect(e) {
+  const files = Array.from(e.target.files);
+  addUploadedFiles(files);
+  e.target.value = '';  // reset so same file can be re-added
+}
+
+function addUploadedFiles(files) {
+  for (const f of files) {
+    // Avoid duplicates by name+size
+    const exists = state.uploadedFiles.some(x => x.name === f.name && x.size === f.size);
+    if (!exists) state.uploadedFiles.push(f);
+  }
+  renderFileList();
+}
+
+function removeUploadedFile(index) {
+  state.uploadedFiles.splice(index, 1);
+  renderFileList();
+}
+
+function formatFileSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function renderFileList() {
+  const list = document.getElementById('file-list');
+  const actionRow = document.getElementById('upload-action-row');
+  if (state.uploadedFiles.length === 0) {
+    list.innerHTML = '';
+    actionRow.style.display = 'none';
+    return;
+  }
+  actionRow.style.display = 'block';
+  list.innerHTML = state.uploadedFiles.map((f, i) => {
+    const icon = f.name.endsWith('.zip') ? '📦' : '🐍';
+    return `<div class="file-item">
+      <div class="file-item-name">
+        <span class="file-item-icon">${icon}</span>
+        ${escHtml(f.name)}
+        <span class="file-item-size">${formatFileSize(f.size)}</span>
+      </div>
+      <button class="file-item-remove" onclick="removeUploadedFile(${i})" title="Remove">✕</button>
+    </div>`;
+  }).join('');
+}
+
+async function runUploadAnalysis() {
+  if (state.uploadedFiles.length === 0) {
+    showError('Please upload at least one .py or .zip file.');
+    return;
+  }
+
+  const n_clusters = parseInt(document.getElementById('clusters-input-upload').value) || 0;
+  state.currentPath = '';  // no path for upload mode
+  showLoading();
+
+  try {
+    const formData = new FormData();
+    for (const f of state.uploadedFiles) {
+      formData.append('files', f);
+    }
+    formData.append('n_clusters', n_clusters);
+
+    const res = await fetch('/api/upload', {
+      method: 'POST',
+      body: formData
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      showError(data.error || 'Analysis failed.');
+      return;
+    }
+    renderResults(data);
+  } catch(e) {
+    showError('Network error: ' + e.message);
+  }
+}
+</script>
+</body>
+</html>
